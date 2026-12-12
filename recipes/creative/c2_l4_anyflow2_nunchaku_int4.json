@@ -22,7 +22,7 @@
   "dataset_sha256": "af59800df9a3eed31cc4b7502ee96b4cdd18174f838eb1fb2f7bf7956a68f4af",
   "privacy_tier": "public-generalist",
   "public_hf_repo": null,
-  "active_scratch_uri": "gs://kraj-gpu-credits/scratch/c2",
+  "active_scratch_uri": "gs://kraj-gpu-credits-phase0/creative-waves/c2",
   "cold_archive_uri": "r2://z0-cold/creative/c2",
   "oracle_gates": [
     {
