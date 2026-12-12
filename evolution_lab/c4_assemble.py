@@ -25,8 +25,11 @@ def gates_from_recipe() -> list[dict]:
 def assemble(results: Path, gt: Path, do_lpips: bool, env_extra: dict) -> list[ReceiptV2]:
     gates, out = gates_from_recipe(), []
     for rj in sorted(results.glob("*/results.jsonl")):
+        latest = {}  # keep the latest attempt per (arm,item,seed); reruns supersede earlier rows
         for line in open(rj):
             r = json.loads(line)
+            latest[(r["arm"], r["item"], r["seed"])] = r
+        for r in latest.values():
             env = host_env(env_extra)
             base = dict(wave="c4-3d", arm=r["arm"], item=r["item"], seed=r["seed"], block=r.get("block", 0), slot=r.get("slot", 0))
             if r["status"] != "ok":
