@@ -92,8 +92,8 @@ def main(argv=None):
         g = lambda k: (lambda r: r["metrics"].get(k))  # noqa: E731
         md += table(td, [("chamfer ↓", g("chamfer_distance")), ("F-score@0.05 ↑", g("f_score")),
                          ("watertight ratio ↑", g("watertight_ratio")), ("LPIPS ↓", g("lpips")),
-                         ("PBR coverage ↑", g("pbr_channel_coverage")), ("latency s ↓", lambda r: r["latency_s"]),
-                         ("peak VRAM MB", lambda r: r["peak_vram_mb"])]) + "\n"
+                         ("PBR coverage ↑", g("pbr_channel_coverage")), ("latency s ↓", lambda r: r.get("latency_s")),
+                         ("peak VRAM MB", lambda r: r.get("peak_vram_mb"))]) + "\n"
     if cy:
         md += "## Quackles Cycles: fewer samples + OIDN denoiser (crop SSIM vs 1024spp reference, 3 dense crops, min over crops)\n\n"
         g = lambda k: (lambda r: r["metrics"].get(k))  # noqa: E731
