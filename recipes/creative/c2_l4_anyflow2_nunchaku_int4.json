@@ -1,0 +1,62 @@
+{
+  "recipe_id": "c2_l4_anyflow2_nunchaku_int4",
+  "modality": "image",
+  "base_model_repo": "kvnloo/AnyFlow",
+  "base_model_sha": "4574824f514fbd34db6e67e4e80ba52dd31e254c",
+  "base_license_spdx": "Apache-2.0",
+  "speedup_lever": "nunchaku-int4+teacache+magcache+sageattention",
+  "hardware_target": "vertex-spot-l4-24gb",
+  "region": "us-east1",
+  "budget_cap_usd": 6,
+  "seed_set": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "dataset_uri": "file://recipes/creative/data/c2_image_video_prompts.jsonl",
+  "dataset_sha256": "af59800df9a3eed31cc4b7502ee96b4cdd18174f838eb1fb2f7bf7956a68f4af",
+  "privacy_tier": "public-generalist",
+  "public_hf_repo": null,
+  "active_scratch_uri": "gs://kraj-gpu-credits/scratch/c2",
+  "cold_archive_uri": "r2://z0-cold/creative/c2",
+  "oracle_gates": [
+    {
+      "name": "clip",
+      "kind": "quality",
+      "metric": "clip_score",
+      "floor": 0.28
+    },
+    {
+      "name": "lpips",
+      "kind": "quality",
+      "metric": "lpips_vs_baseline",
+      "ceiling": 0.35
+    },
+    {
+      "name": "vbench",
+      "kind": "quality",
+      "metric": "vbench_total",
+      "floor": 0.75
+    },
+    {
+      "name": "latency",
+      "kind": "latency",
+      "metric": "p50_seconds",
+      "ceiling": 4.0
+    },
+    {
+      "name": "spend",
+      "kind": "cost",
+      "metric": "usd_total",
+      "ceiling": 6.0
+    }
+  ],
+  "command": "python3 -m evolution_lab gym-smoke --n 8",
+  "receipt_kind": "verified-oss-loop.v1",
+  "min_studio_free_gib": 20
+}
