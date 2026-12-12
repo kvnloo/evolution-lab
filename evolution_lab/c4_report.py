@@ -26,7 +26,7 @@ def fmt(xs, nd=3):
     return f"{st.mean(xs):.{nd}f} ± {st.pstdev(xs):.{nd}f} (n={len(xs)})" if len(xs) > 1 else f"{xs[0]:.{nd}f} (n=1)"
 
 
-def table(rs, cols, key="arm"):
+def table(rs, cols, key="arm", expected=None):
     by = defaultdict(list)
     for r in rs:
         by[r[key]].append(r)
@@ -43,7 +43,7 @@ def table(rs, cols, key="arm"):
                 if v is not None:
                     gp[k].append(v)
         gates = ", ".join(f"{k} {sum(v)}/{len(v)}" for k, v in sorted(gp.items())) or "n/a"
-        out += f"| {arm} | {len(ok)}/{len(g)} | " + " | ".join(cells) + f" | {gates} |\n"
+        out += f"| {arm} | {len(ok)}/{expected or len(g)} | " + " | ".join(cells) + f" | {gates} |\n"
     return out
 
 
@@ -93,7 +93,7 @@ def main(argv=None):
         md += table(td, [("chamfer ↓", g("chamfer_distance")), ("F-score@0.05 ↑", g("f_score")),
                          ("watertight ratio ↑", g("watertight_ratio")), ("LPIPS ↓", g("lpips")),
                          ("PBR coverage ↑", g("pbr_channel_coverage")), ("latency s ↓", lambda r: r.get("latency_s")),
-                         ("peak VRAM MB", lambda r: r.get("peak_vram_mb"))]) + "\n"
+                         ("peak VRAM MB", lambda r: r.get("peak_vram_mb"))], expected=6) + "\n"
     if cy:
         md += "## Quackles Cycles: fewer samples + OIDN denoiser (crop SSIM vs 1024spp reference, 3 dense crops, min over crops)\n\n"
         g = lambda k: (lambda r: r["metrics"].get(k))  # noqa: E731
