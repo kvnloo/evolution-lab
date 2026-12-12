@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -29,7 +30,8 @@ L4_ZONES = ("us-east1-b", "us-east1-c", "us-east1-d", "us-west4-a", "us-west4-c"
 assert not any(z.startswith("us-central1") for z in L4_ZONES)
 MACHINE = "g2-standard-8"
 ACCEL = "type=nvidia-l4,count=1"
-SPOT_USD_HR = 0.39            # estimate (g2-standard-8 + L4 spot); billing lands after invoice
+PROVISIONING = os.environ.get("CREATIVE_PROVISIONING", "SPOT")  # C4: Spot L4 preempted ~15 min after boot, twice; STANDARD fallback
+SPOT_USD_HR = float(os.environ.get("CREATIVE_USD_HR", "0.39"))            # estimate (g2-standard-8 + L4 spot); billing lands after invoice
 DISK_USD_GB_MO = 0.10         # pd-balanced
 DEFAULT_CAP_USD = 0.50
 CANARY_IMAGE = ("debian-12", "debian-cloud")  # image FAMILY   # canary proves GCS resume + teardown; no GPU driver needed
@@ -83,14 +85,15 @@ sleep 3600
 """
 
 
-def build_create_cmd(p: VMPlan, zone: str, startup_path: str, *, canary: bool = True) -> list[str]:
+def build_create_cmd(p: VMPlan, zone: str, startup_path: str, *, canary: bool = True, image: tuple[str, str] | None = None,
+                     disk_gb: int | None = None) -> list[str]:
     assert zone in L4_ZONES and not zone.startswith("us-central1"), zone
     assert p.name.startswith(NAME_PREFIX)
-    image, image_project = CANARY_IMAGE
+    image, image_project = image or CANARY_IMAGE
     cmd = ["gcloud", "compute", "instances", "create", p.name, "--project", PROJECT, "--zone", zone,
-           "--machine-type", MACHINE, "--accelerator", ACCEL, "--provisioning-model=SPOT",
+           "--machine-type", MACHINE, "--accelerator", ACCEL, f"--provisioning-model={PROVISIONING}",
            "--instance-termination-action=DELETE", "--maintenance-policy=TERMINATE",
-           "--boot-disk-type=pd-balanced", f"--boot-disk-size={CANARY_DISK_GB}GB",
+           "--boot-disk-type=pd-balanced", f"--boot-disk-size={disk_gb or CANARY_DISK_GB}GB",
            f"--image-family={image}", f"--image-project={image_project}",
            f"--metadata-from-file=startup-script={startup_path}", f"--scopes={SCOPES}",
            f"--labels={LABELS}", f"--max-run-duration={p.fuse_min * 60}s"]
@@ -138,10 +141,10 @@ def write_startup(p: VMPlan, startup_dir: str) -> str:
     return path
 
 
-def launch(p: VMPlan, startup_path: str, dry_run: bool = True) -> list[dict]:
+def launch(p: VMPlan, startup_path: str, dry_run: bool = True, **vm_kw) -> list[dict]:
     results = []
     for z in p.zones:
-        cmd = build_create_cmd(p, z, startup_path)
+        cmd = build_create_cmd(p, z, startup_path, **vm_kw)
         if dry_run:
             return results + [{"name": p.name, "zone": z, "cmd": shlex.join(cmd), "dry_run": True}]
         r = _run(cmd)
@@ -154,11 +157,11 @@ def launch(p: VMPlan, startup_path: str, dry_run: bool = True) -> list[dict]:
     return results
 
 
-def launch_with_retry(p: VMPlan, startup_path: str, rounds: int = 6, pause_s: int = 60) -> list[dict]:
+def launch_with_retry(p: VMPlan, startup_path: str, rounds: int = 6, pause_s: int = 60, **vm_kw) -> list[dict]:
     """Walk the zone list; if every zone is stocked out, wait and walk again (Spot L4 stock flaps)."""
     res: list[dict] = []
     for i in range(rounds):
-        res += launch(p, startup_path, dry_run=False)
+        res += launch(p, startup_path, dry_run=False, **vm_kw)
         if res[-1]["ok"] or not res[-1].get("stockout"):
             break
         if i < rounds - 1:
