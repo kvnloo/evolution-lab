@@ -20,7 +20,7 @@ from .jax_mb import numpy_perms, population_mbon
 from .models import _kc_codes, _local_plasticity_step_samples, _pn_features, _sparse_pn_kc
 from .select import load_champion
 from .schema import DataRecipe
-from .splits import load_splits
+from .splits import best_constant_score, load_gate_splits, load_splits
 
 
 def _gpu_snapshot() -> dict[str, Any]:
@@ -48,7 +48,7 @@ def _gpu_snapshot() -> dict[str, Any]:
 
 def _prepare(n_train: int = 96, n_kc: int = 96, k_winners: int = 10, seed: int = 0):
     genome = next(g for g in seed_genomes() if g.architecture.family == "local_plasticity")
-    data = load_splits()
+    data = load_gate_splits()
     step_eps, y = _local_plasticity_step_samples(data.train[:n_train], history=genome.architecture.history)
     X = _pn_features(step_eps)
     rng = np.random.default_rng(seed)
@@ -108,7 +108,15 @@ def cpu_rebench_top(
         confirm = _acc(data.confirm)
         val = _acc(data.val)
         ood = _acc(data.ood)
-        gates = cl >= 1.0 - 1e-9 and confirm >= 0.95 and val >= 0.95 and ood >= 0.85
+        ood_const = best_constant_score(data.ood)
+        gates = (
+            cl >= 1.0 - 1e-9
+            and confirm >= 0.95
+            and val >= 0.95
+            and ood >= 0.85
+            and ood_const < 0.85  # split must not be passable by a constant policy
+            and ood > ood_const
+        )
         rows.append(
             {
                 "pop_index": int(p),
@@ -117,6 +125,7 @@ def cpu_rebench_top(
                 "confirm_success": confirm,
                 "val_success": val,
                 "ood_success": ood,
+                "ood_best_constant": ood_const,
                 "gates_pass": bool(gates),
             }
         )

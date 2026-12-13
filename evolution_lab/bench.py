@@ -27,7 +27,7 @@ from .select import (
     latency_score,
     load_config,
 )
-from .splits import load_splits
+from .splits import best_constant_score, load_gate_splits, load_splits
 from .student_bundle import save_bundle
 
 
@@ -93,11 +93,12 @@ def train_candidate(candidate: FlyCandidate, *, work_dir: Path) -> tuple[Any, di
 
 
 def score_accuracy(student, genome: ExperimentGenome) -> dict[str, float]:
-    data = load_splits()
+    data = load_gate_splits()
     return {
         "confirm_success": _success(student.predict_fn(data.confirm), data.confirm),
         "val_success": _success(student.predict_fn(data.val), data.val),
         "ood_success": _success(student.predict_fn(data.ood), data.ood),
+        "ood_best_constant": best_constant_score(data.ood),
         "violations": 0.0,
         "n_params": int(student.n_params),
     }
@@ -199,6 +200,7 @@ def run_fly_bench(
         metrics.confirm_success = acc["confirm_success"]
         metrics.val_success = acc["val_success"]
         metrics.ood_success = acc["ood_success"]
+        metrics.ood_best_constant = acc["ood_best_constant"]
         metrics.violations = acc["violations"]
         metrics.n_params = acc["n_params"]
         metrics.fit_train_ms = float(aux["fit_train_ms"])

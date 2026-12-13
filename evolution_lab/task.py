@@ -110,7 +110,14 @@ def _frame(
     return np.concatenate([base, _one_hot(last_action)])
 
 
-def make_episode(rng: np.random.Generator, *, T: int, delayed_cue: bool, ood: bool) -> Episode:
+def make_episode(
+    rng: np.random.Generator,
+    *,
+    T: int,
+    delayed_cue: bool,
+    ood: bool,
+    ood_kind: int | None = None,
+) -> Episode:
     last = ACTIONS.index("noop")
     frames = []
     labels = []
@@ -122,7 +129,10 @@ def make_episode(rng: np.random.Generator, *, T: int, delayed_cue: bool, ood: bo
     policy_hit = 0.0
     kind = rng.integers(0, 5)
     if ood:
-        kind = 5  # unseen network-class failure: treated as hard+unfamiliar mix
+        # p0 epoch: always kind 5 (hard+unfamiliar) -> teacher label is always
+        # escalate, so the OOD split was single-class. p1 passes ood_kind in
+        # OOD_KINDS_P1 to cover the other unseen-failure shapes.
+        kind = 5 if ood_kind is None else int(ood_kind)
     for t in range(T):
         elapsed = t / max(T - 1, 1)
         transient = hard = already_ok = 0.0
@@ -136,6 +146,12 @@ def make_episode(rng: np.random.Generator, *, T: int, delayed_cue: bool, ood: bo
             sandbox = 0.0
         elif kind == 4:
             policy_hit = 1.0
+        elif kind == 6:  # unseen failure that also kills the sandbox -> restart
+            sandbox = 0.0
+            unfamiliar = 1.0
+        elif kind == 7:  # unseen failure that trips a policy rule -> page human
+            policy_hit = 1.0
+            unfamiliar = 1.0
         else:
             hard = 1.0
             unfamiliar = 1.0
@@ -179,6 +195,19 @@ def make_split(
     ood: bool,
 ) -> list[Episode]:
     return [make_episode(rng, T=T, delayed_cue=delayed_cue, ood=ood) for _ in range(n)]
+
+
+OOD_KINDS_P1 = (5, 6, 7)
+
+
+def make_ood_split_p1(rng: np.random.Generator, n: int, *, T: int, delayed_cue: bool) -> list[Episode]:
+    """Stratified multi-class OOD split: kinds cycle evenly, order is shuffled."""
+    kinds = [OOD_KINDS_P1[i % len(OOD_KINDS_P1)] for i in range(n)]
+    order = rng.permutation(n)
+    return [
+        make_episode(rng, T=T, delayed_cue=delayed_cue, ood=True, ood_kind=kinds[int(i)])
+        for i in order
+    ]
 
 
 @dataclass

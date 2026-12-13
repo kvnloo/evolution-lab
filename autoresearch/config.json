@@ -13,6 +13,7 @@
     "confirm_min": 0.95,
     "val_min": 0.95,
     "ood_min": 0.85,
+    "ood_max_constant": 0.85,
     "extra_violations_max": 0
   },
   "objective": {

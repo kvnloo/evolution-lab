@@ -1,0 +1,59 @@
+{
+  "gate": 0.85,
+  "epochs": {
+    "p0": {
+      "ood_n": 32,
+      "ood_scored_label_hist": {
+        "2": 32
+      },
+      "best_constant_score": 1.0
+    },
+    "p1": {
+      "ood_n": 48,
+      "ood_scored_label_hist": {
+        "1": 8,
+        "2": 30,
+        "4": 10
+      },
+      "best_constant_score": 0.625
+    }
+  },
+  "policies": {
+    "recovery_student (data/p0/recovery_student.npz)": {
+      "p0": {
+        "ood": 1.0,
+        "best_constant": 1.0,
+        "verdict": "VOID_ON_P0"
+      },
+      "p1": {
+        "ood": 1.0,
+        "best_constant": 0.625,
+        "verdict": "MEANINGFUL"
+      }
+    },
+    "teacher_rule": {
+      "p0": {
+        "ood": 1.0,
+        "best_constant": 1.0,
+        "verdict": "VOID_ON_P0"
+      },
+      "p1": {
+        "ood": 0.7083333333333334,
+        "best_constant": 0.625,
+        "verdict": "FAILS_ON_P1"
+      }
+    },
+    "train_majority": {
+      "p0": {
+        "ood": 1.0,
+        "best_constant": 1.0,
+        "verdict": "VOID_ON_P0"
+      },
+      "p1": {
+        "ood": 0.625,
+        "best_constant": 0.625,
+        "verdict": "FAILS_ON_P1"
+      }
+    }
+  }
+}

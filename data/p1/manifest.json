@@ -1,0 +1,35 @@
+{
+  "seed": 20260912,
+  "seed_note": "P1 epoch: train/val/confirm identical to p0; ood rebuilt, see ood_seed.",
+  "task": "hermes_recovery",
+  "delayed_cue": true,
+  "history": 8,
+  "n_features": 15,
+  "counts": {
+    "train": 192,
+    "val": 48,
+    "confirm": 48,
+    "ood": 48
+  },
+  "format": "npz-v1",
+  "files": {
+    "train": "train.npz",
+    "val": "val.npz",
+    "confirm": "confirm.npz",
+    "ood": "ood.npz"
+  },
+  "epoch": "p1",
+  "parent_epoch": "p0",
+  "ood_seed": 20261213,
+  "ood_kinds": [
+    5,
+    6,
+    7
+  ],
+  "ood_scored_label_hist": {
+    "1": 8,
+    "2": 30,
+    "4": 10
+  },
+  "ood_best_constant_score": 0.625
+}

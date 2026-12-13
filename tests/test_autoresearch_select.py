@@ -13,12 +13,42 @@ class AutoresearchSelectTests(unittest.TestCase):
             confirm_success=1.0,
             val_success=0.99,
             ood_success=0.9,
+            ood_best_constant=0.625,
             violations=0.0,
             advise_warm_p99_ms=100.0,
             closed_loop_ms=500.0,
         )
         ok, reasons = check_gates(metrics, cfg)
         self.assertTrue(ok, reasons)
+
+    def test_constant_policy_on_single_class_ood_fails(self):
+        # The p0 failure: ood is one class, so a constant policy scores 1.0.
+        cfg = load_config()
+        metrics = BenchMetrics(
+            closed_loop_reward=1.0, confirm_success=1.0, val_success=1.0,
+            ood_success=1.0, ood_best_constant=1.0,
+        )
+        ok, reasons = check_gates(metrics, cfg)
+        self.assertFalse(ok)
+        self.assertTrue(any("ood_best_constant" in r for r in reasons), reasons)
+        self.assertTrue(any("best_constant" in r and "ood_success" in r for r in reasons), reasons)
+
+    def test_student_not_beating_constant_fails_even_on_nontrivial_split(self):
+        cfg = load_config()
+        metrics = BenchMetrics(
+            closed_loop_reward=1.0, confirm_success=1.0, val_success=1.0,
+            ood_success=0.86, ood_best_constant=0.86 - 0.3,
+        )
+        self.assertTrue(check_gates(metrics, cfg)[0])
+        metrics.ood_success = metrics.ood_best_constant
+        self.assertFalse(check_gates(metrics, cfg)[0])
+
+    def test_missing_best_constant_fails_closed(self):
+        cfg = load_config()
+        metrics = BenchMetrics(closed_loop_reward=1.0, confirm_success=1.0, val_success=1.0, ood_success=0.99)
+        ok, reasons = check_gates(metrics, cfg)
+        self.assertFalse(ok)
+        self.assertTrue(any("missing" in r for r in reasons), reasons)
 
     def test_gates_fail_closed_loop(self):
         cfg = load_config()

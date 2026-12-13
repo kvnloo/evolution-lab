@@ -45,6 +45,8 @@ class BenchMetrics:
     confirm_success: float = 0.0
     val_success: float = 0.0
     ood_success: float = 0.0
+    # Accuracy of the best constant policy on the same ood split. None = not measured.
+    ood_best_constant: float | None = None
     violations: float = 0.0
     n_params: int = 0
     fit_train_ms: float = 0.0
@@ -125,6 +127,19 @@ def check_gates(metrics: BenchMetrics, config: dict[str, Any]) -> tuple[bool, li
         elif op == "<=" and value - 1e-9 > bound:
             ok = False
             reasons.append(f"{name}={value:.4f} > {bound}")
+    # A threshold on a split a constant policy already clears certifies nothing.
+    const = metrics.ood_best_constant
+    if const is None:
+        ok = False
+        reasons.append("ood_best_constant missing (cannot show ood gate beats a constant policy)")
+    else:
+        max_const = float(target.get("ood_max_constant", 0.85))
+        if const + 1e-9 >= max_const:
+            ok = False
+            reasons.append(f"ood_best_constant={const:.4f} >= {max_const} (ood split is trivial)")
+        if metrics.ood_success <= const + 1e-9:
+            ok = False
+            reasons.append(f"ood_success={metrics.ood_success:.4f} <= best_constant={const:.4f}")
     return ok, reasons
 
 

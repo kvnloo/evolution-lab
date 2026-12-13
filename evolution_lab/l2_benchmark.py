@@ -29,7 +29,7 @@ from .coverage_metric import binary_gate_metrics
 from .dagger import mean_closed_loop_reward
 from .gym import make_env
 from .schema import ACTIONS
-from .splits import load_splits
+from .splits import best_constant_score, load_gate_splits
 from .student_bundle import bundle_exists, bundle_meta
 
 CAPABILITY_ID = "recovery_action"
@@ -121,7 +121,7 @@ def run_l2_recovery_benchmark(
 ) -> dict[str, Any]:
     """Sealed L2 battery for recovery_action on locked P0 + closed-loop gym."""
     t0 = time.time()
-    data = load_splits()
+    data = load_gate_splits()
     root = Path(__file__).resolve().parents[1]
     has_bundle = bundle_exists(root)
     meta = bundle_meta(root) if has_bundle else None
@@ -168,12 +168,16 @@ def run_l2_recovery_benchmark(
     val_acc = float((student_block or {}).get("val", {}).get("accuracy") or 0.0)
     ood_acc = float((student_block or {}).get("ood", {}).get("accuracy") or 0.0)
     cl = float(closed_loop) if closed_loop is not None else 0.0
+    ood_const = best_constant_score(data.ood)
 
     gates = {
         "confirm_ge": GATE_CONFIRM,
         "val_ge": GATE_VAL,
         "ood_ge": GATE_OOD,
         "closed_loop_ge": GATE_CLOSED_LOOP,
+        "ood_best_constant": ood_const,
+        "ood_split_nontrivial": ood_const < GATE_OOD,
+        "ood_beats_constant": ood_acc > ood_const + 1e-12,
         "confirm_ok": confirm_acc + 1e-12 >= GATE_CONFIRM,
         "val_ok": val_acc + 1e-12 >= GATE_VAL,
         "ood_ok": ood_acc + 1e-12 >= GATE_OOD,
@@ -185,6 +189,8 @@ def run_l2_recovery_benchmark(
         and gates["confirm_ok"]
         and gates["val_ok"]
         and gates["ood_ok"]
+        and gates["ood_split_nontrivial"]
+        and gates["ood_beats_constant"]
         and gates["closed_loop_ok"]
     )
 
@@ -199,7 +205,7 @@ def run_l2_recovery_benchmark(
             "needs_verification deferred (thin sealed L0 + test-join gap)"
         ),
         "splits": {
-            "source": "data/p0 locked seed 20260912",
+            "source": "data/p1 (train/val/confirm = p0 seed 20260912; ood rebuilt) if present else data/p0",
             "n_train": len(data.train),
             "n_val": len(data.val),
             "n_confirm": len(data.confirm),

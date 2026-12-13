@@ -186,3 +186,78 @@ def lock_splits(directory: Path | None = None, *, seed: int = SPLIT_SEED) -> Pat
     dest = directory or default_splits_dir()
     data = sample_canonical_task(seed=seed)
     return write_splits(data, dest, seed=seed)
+
+
+# --- Epoch p1: rebuilt OOD split -------------------------------------------
+# p0/ood.npz is single-class (every label[-1] is "escalate"), so a constant
+# policy scores 1.000 against the ood >= 0.85 gate. p0 stays locked and
+# untouched; p1 reuses p0 train/val/confirm byte-for-byte and replaces only ood.
+P1_EPOCH = "p1"
+P1_OOD_SEED = 20261213
+P1_OOD_COUNT = 48
+P1_MIN_MINORITY_FRACTION = 0.10
+P1_MAX_CONSTANT_SCORE = 0.85
+
+
+def epoch_splits_dir(epoch: str, root: Path | None = None) -> Path:
+    return (root or repo_root()) / "data" / epoch
+
+
+def best_constant_score(episodes: list[Episode]) -> float:
+    """Accuracy of the best constant policy on the scored label (labels[-1])."""
+    if not episodes:
+        return 0.0
+    y = np.asarray([int(ep.labels[-1]) for ep in episodes])
+    return float(np.bincount(y).max() / len(y))
+
+
+def scored_label_hist(episodes: list[Episode]) -> dict[int, int]:
+    y = np.asarray([int(ep.labels[-1]) for ep in episodes])
+    return {int(k): int((y == k).sum()) for k in np.unique(y)}
+
+
+def minority_fraction(episodes: list[Episode]) -> float:
+    """Share of episodes NOT in the most common scored class."""
+    return 1.0 - best_constant_score(episodes) if episodes else 0.0
+
+
+def build_p1_task(p0_dir: Path | None = None) -> TaskData:
+    from .task import make_ood_split_p1
+
+    base = load_splits(p0_dir)
+    rng = np.random.default_rng(P1_OOD_SEED)
+    ood = make_ood_split_p1(rng, P1_OOD_COUNT, T=LOCKED_HISTORY, delayed_cue=LOCKED_DELAYED_CUE)
+    return TaskData(base.train, base.val, base.confirm, ood)
+
+
+def lock_splits_p1(directory: Path | None = None, *, p0_dir: Path | None = None) -> Path:
+    """Write data/p1: p0 train/val/confirm unchanged, ood rebuilt (stratified, seed P1_OOD_SEED)."""
+    dest = directory or epoch_splits_dir(P1_EPOCH)
+    if splits_exist(dest):
+        raise FileExistsError(f"{dest} already locked; a new epoch must use a new directory")
+    data = build_p1_task(p0_dir)
+    if best_constant_score(data.ood) >= P1_MAX_CONSTANT_SCORE or minority_fraction(data.ood) < P1_MIN_MINORITY_FRACTION:
+        raise ValueError("rebuilt ood split fails the non-trivial-split contract")
+    write_splits(data, dest, seed=SPLIT_SEED)
+    manifest = json.loads((dest / MANIFEST_NAME).read_text())
+    manifest.update(
+        {
+            "epoch": P1_EPOCH,
+            "parent_epoch": "p0",
+            "seed_note": "P1 epoch: train/val/confirm identical to p0; ood rebuilt, see ood_seed.",
+            "ood_seed": P1_OOD_SEED,
+            "ood_kinds": [5, 6, 7],
+            "ood_scored_label_hist": {str(k): v for k, v in scored_label_hist(data.ood).items()},
+            "ood_best_constant_score": best_constant_score(data.ood),
+        }
+    )
+    (dest / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2) + "\n")
+    return dest
+
+
+def load_gate_splits(root: Path | None = None) -> TaskData:
+    """Splits that gates must be scored on: the p1 epoch if present, else p0 (legacy)."""
+    p1 = epoch_splits_dir(P1_EPOCH, root)
+    if splits_exist(p1):
+        return load_splits(p1)
+    return load_splits(default_splits_dir(root))

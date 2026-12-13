@@ -120,6 +120,45 @@ class SplitsTests(unittest.TestCase):
         manifest = load_manifest()
         self.assertEqual(manifest["seed"], 20260912)
 
+    def test_p0_ood_is_the_known_single_class_defect_and_stays_locked(self):
+        from evolution_lab.splits import best_constant_score, scored_label_hist
+
+        p0 = load_splits()
+        self.assertEqual(scored_label_hist(p0.ood), {2: 32})
+        self.assertEqual(best_constant_score(p0.ood), 1.0)
+
+    def test_p1_ood_is_nontrivial_and_reuses_p0_train_val_confirm(self):
+        from evolution_lab.splits import (
+            best_constant_score, epoch_splits_dir, load_gate_splits, minority_fraction, scored_label_hist,
+        )
+
+        p1_dir = epoch_splits_dir("p1")
+        self.assertTrue(splits_exist(p1_dir), "data/p1/ must be git-tracked")
+        p1 = load_splits(p1_dir)
+        p0 = load_splits()
+        for name in ("train", "val", "confirm"):
+            for a, b in zip(getattr(p0, name), getattr(p1, name)):
+                np.testing.assert_array_equal(a.frames, b.frames)
+                np.testing.assert_array_equal(a.labels, b.labels)
+        self.assertLess(best_constant_score(p1.ood), 0.85)
+        self.assertGreaterEqual(minority_fraction(p1.ood), 0.10)
+        self.assertGreaterEqual(len(scored_label_hist(p1.ood)), 3)
+        # the default 32-slice that bench/gates use must also be non-trivial
+        self.assertLess(best_constant_score(p1.ood[:32]), 0.85)
+        self.assertTrue(all(ep.env == "ood" for ep in p1.ood))
+        np.testing.assert_array_equal(load_gate_splits().ood[0].frames, p1.ood[0].frames)
+
+    def test_p1_lock_is_reproducible_and_refuses_overwrite(self):
+        from evolution_lab.splits import build_p1_task, lock_splits_p1
+
+        a = build_p1_task()
+        b = build_p1_task()
+        np.testing.assert_array_equal(a.ood[5].frames, b.ood[5].frames)
+        tmp = Path(tempfile.mkdtemp())
+        lock_splits_p1(tmp)
+        with self.assertRaises(FileExistsError):
+            lock_splits_p1(tmp)
+
     def test_cli_lock_splits(self):
         tmp = Path(tempfile.mkdtemp())
         buf = StringIO()
