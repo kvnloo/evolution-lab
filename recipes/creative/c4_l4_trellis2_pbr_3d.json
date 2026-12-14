@@ -1,0 +1,64 @@
+{
+  "recipe_id": "c4_l4_trellis2_pbr_3d",
+  "modality": "3d",
+  "base_model_repo": "microsoft/TRELLIS.2",
+  "base_model_sha": "75fbf0183001ed9876c8dbb35de6b68552ee08bd",
+  "base_license_spdx": "MIT",
+  "speedup_lever": "trellis2-4b-pbr+partcrafter+step1x-3d",
+  "hardware_target": "vertex-spot-l4-24gb",
+  "region": "us-east1",
+  "budget_cap_usd": 8,
+  "seed_set": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "dataset_uri": "file://recipes/creative/data/c4_3d_inputs.jsonl",
+  "dataset_sha256": "2e43914392615c1f4e7324cb5f4a65c212dd3ade64903c252e3fbda6ca4b360e",
+  "privacy_tier": "public-generalist",
+  "public_hf_repo": null,
+  "active_scratch_uri": "gs://kraj-gpu-credits-phase0/creative-waves/c4",
+  "cold_archive_uri": "r2://z0-cold/creative/c4",
+  "oracle_gates": [
+    {
+      "name": "chamfer",
+      "kind": "quality",
+      "metric": "chamfer_distance",
+      "ceiling": 0.02
+    },
+    {
+      "name": "fscore",
+      "kind": "quality",
+      "metric": "f_score",
+      "floor": 0.8
+    },
+    {
+      "name": "watertight",
+      "kind": "quality",
+      "metric": "watertight_ratio",
+      "floor": 0.95
+    },
+    {
+      "name": "pbr",
+      "kind": "quality",
+      "metric": "pbr_channel_coverage",
+      "floor": 1.0
+    },
+    {
+      "name": "latency",
+      "kind": "latency",
+      "metric": "seconds_per_asset",
+      "ceiling": 90.0
+    },
+    {
+      "name": "spend",
+      "kind": "cost",
+      "metric": "usd_total",
+      "ceiling": 8.0
+    }
+  ],
+  "command": "python3 -m evolution_lab gym-smoke --n 8",
+  "receipt_kind": "verified-oss-loop.v1",
+  "min_studio_free_gib": 20
+}

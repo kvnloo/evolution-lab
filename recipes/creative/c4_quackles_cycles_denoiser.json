@@ -1,0 +1,46 @@
+{
+  "recipe_id": "c4_quackles_cycles_denoiser",
+  "modality": "image",
+  "base_model_repo": "kvnloo/quackles",
+  "base_model_sha": "aa60863d61c2c5060dce65715011e4f12d0ac86c",
+  "base_license_spdx": "MIT",
+  "speedup_lever": "cycles-low-sample+denoiser",
+  "hardware_target": "local-cpu",
+  "region": "local",
+  "budget_cap_usd": 0,
+  "seed_set": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "dataset_uri": "file://recipes/creative/data/c4_quackles_crops.jsonl",
+  "dataset_sha256": "21de7137b89b3e26fa0d6c969e1cd9adc461576bfb21696c9d0ddd85e880958e",
+  "privacy_tier": "private-cold",
+  "public_hf_repo": null,
+  "active_scratch_uri": "file:///Volumes/scratch/c4_quackles",
+  "cold_archive_uri": "r2://z0-cold/creative/c4-quackles",
+  "oracle_gates": [
+    {
+      "name": "crop",
+      "kind": "quality",
+      "metric": "crop_similarity",
+      "floor": 0.95
+    },
+    {
+      "name": "latency",
+      "kind": "latency",
+      "metric": "seconds_per_frame",
+      "ceiling": 30.0
+    },
+    {
+      "name": "spend",
+      "kind": "cost",
+      "metric": "usd_total",
+      "ceiling": 2.0
+    }
+  ],
+  "command": "python3 -m evolution_lab gym-smoke --n 8",
+  "receipt_kind": "verified-oss-loop.v1",
+  "min_studio_free_gib": 20
+}

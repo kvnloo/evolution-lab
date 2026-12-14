@@ -1,0 +1,46 @@
+{
+  "recipe_id": "c3_mlx_video_wan22_lightning",
+  "modality": "video",
+  "base_model_repo": "Wan-Video/Wan2.2",
+  "base_model_sha": "1ea34ff48f87168174e12956e200b1d908b1c5ff",
+  "base_license_spdx": "Apache-2.0",
+  "speedup_lever": "mlx-video-wan2.2-5b-lightning-4-step",
+  "hardware_target": "m5-max-36gb",
+  "region": "local",
+  "budget_cap_usd": 0,
+  "seed_set": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "dataset_uri": "file://recipes/creative/data/c3_video_prompts.jsonl",
+  "dataset_sha256": "1426be4afd1dfa1891cc3e67fd534cc6622e9361e1ed31903ac378265448cc91",
+  "privacy_tier": "public-generalist",
+  "public_hf_repo": "kvnloo/wan22-5b-mlx-lightning",
+  "active_scratch_uri": "file:///Volumes/scratch/c3_mlx_video_wan22_lightning",
+  "cold_archive_uri": "r2://z0-cold/creative/c3",
+  "oracle_gates": [
+    {
+      "name": "vbench",
+      "kind": "quality",
+      "metric": "vbench_total",
+      "floor": 0.75
+    },
+    {
+      "name": "lpips",
+      "kind": "quality",
+      "metric": "lpips_vs_baseline",
+      "ceiling": 0.3
+    },
+    {
+      "name": "latency",
+      "kind": "latency",
+      "metric": "seconds_per_clip",
+      "ceiling": 120.0
+    }
+  ],
+  "command": "python3 -m evolution_lab gym-smoke --n 8",
+  "receipt_kind": "verified-oss-loop.v1",
+  "min_studio_free_gib": 20
+}

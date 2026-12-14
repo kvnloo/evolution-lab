@@ -1,0 +1,62 @@
+{
+  "recipe_id": "c1_mflux_z_image_turbo",
+  "modality": "image",
+  "base_model_repo": "Tongyi-MAI/Z-Image",
+  "base_model_sha": "26f23eda626ffadda020b04ff79488e1d72004cd",
+  "base_license_spdx": "Apache-2.0",
+  "speedup_lever": "mflux-turbo-8-step",
+  "hardware_target": "m5-max-36gb",
+  "region": "local",
+  "budget_cap_usd": 0,
+  "seed_set": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "dataset_uri": "file://recipes/creative/data/c1_image_prompts.jsonl",
+  "dataset_sha256": "1c4119408b7be7defac6b62094c14b666d5897013e65c3cb67e266459fe1dfae",
+  "privacy_tier": "public-generalist",
+  "public_hf_repo": "kvnloo/z-image-turbo-mflux",
+  "active_scratch_uri": "file:///Volumes/scratch/c1_mflux_z_image_turbo",
+  "cold_archive_uri": "r2://z0-cold/creative/c1",
+  "oracle_gates": [
+    {
+      "name": "clip",
+      "kind": "quality",
+      "metric": "clip_score",
+      "floor": 0.28
+    },
+    {
+      "name": "siglip",
+      "kind": "quality",
+      "metric": "siglip_score",
+      "floor": 0.25
+    },
+    {
+      "name": "imagereward",
+      "kind": "quality",
+      "metric": "imagereward",
+      "floor": 0.0
+    },
+    {
+      "name": "lpips",
+      "kind": "quality",
+      "metric": "lpips_vs_baseline",
+      "ceiling": 0.35
+    },
+    {
+      "name": "latency",
+      "kind": "latency",
+      "metric": "p50_seconds",
+      "ceiling": 6.0
+    }
+  ],
+  "command": "python3 -m evolution_lab gym-smoke --n 8",
+  "receipt_kind": "verified-oss-loop.v1",
+  "min_studio_free_gib": 20
+}
