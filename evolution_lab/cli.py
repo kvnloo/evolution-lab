@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import json
+import sys
 import numpy as np
 
 from .archive import Archive
@@ -158,6 +159,67 @@ def cmd_quest_falsification(run_dir: Path, level: int) -> None:
     write_dashboard(archive.read(), run_dir / "dashboard.html")
 
 
+def cmd_receipt_v2_verify(path: Path) -> int:
+    """Exit 1 on any hash mismatch, unverified row or an empty file (fail closed)."""
+    from .receipt_v2 import verify_file
+
+    res = verify_file(str(path))
+    print(json.dumps(res, sort_keys=True))
+    return 0 if res["rows"] > 0 and res["rows"] == res["verified_ok"] else 1
+
+
+def cmd_meta(args: argparse.Namespace, default_state: Path) -> int:
+    from .meta_allocator import MetaAllocator, audit
+    from .receipt_v2 import ReceiptV2
+
+    state = args.state or default_state
+    m = None
+    seeded = False
+    try:
+        if state.exists():
+            m = MetaAllocator.load(str(state))
+        elif getattr(args, "problem", None):
+            m = MetaAllocator.from_config(json.loads(args.problem.read_text(encoding="utf-8")))
+            seeded = True
+    except (OSError, ValueError) as e:
+        print(f"meta: {e}", file=sys.stderr)
+        return 2
+    if args.cmd == "meta-audit":
+        lines, ok = audit(m, args.trials)
+        print("\n".join(lines))
+        return 0 if ok else 1
+    if m is None:
+        print(f"no state at {state}; pass --problem <config.json> to meta-rank first", file=sys.stderr)
+        return 2
+    if args.cmd == "meta-ingest":
+        counts: dict[str, int] = {}
+        for line in args.jsonl.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                res = m.ingest(ReceiptV2.from_dict(json.loads(line)))
+            except (TypeError, ValueError):
+                res = "REJECTED_MALFORMED"
+            counts[res] = counts.get(res, 0) + 1
+        m.save(str(state))
+        print(json.dumps({"counts": counts, "council": m.due_council_check()}, sort_keys=True))
+        return 0
+    rows = m.rank(budget_usd=args.budget_usd, target=args.target, draws=args.draws, seed=args.seed)
+    al = m.allocate(target=args.target, seed=args.seed)
+    m.save(str(state))
+    if args.json:
+        print(json.dumps({"ranking": rows, "dispatch": al["dispatch"], "buckets": al["buckets"]}, default=str))
+        return 0
+    print(f"target={args.target} budget=${args.budget_usd:.2f} eligible={len(rows)}" + (" (state seeded)" if seeded else ""))
+    for i, r in enumerate(rows, 1):
+        print(f"{i:2d} {r['id']:32s} {r['hw']:12s} ts={r['ts_share']:.3f} abab={r['abab']:.4f} {r['grade']} "
+              f"cost=${r['cost']:.2f} {'funded' if r['funded'] else '-'}")
+    for i, r in enumerate(al["dispatch"], 1):
+        print(f"  dispatch {i}. {r['id']} value=${r['value']:.1f} cost=${r['cost']:.2f}"
+              + (f" arm={r['arm']}" if r.get("arm") else ""))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     root = _root_from_here()
     parent = argparse.ArgumentParser(add_help=False)
@@ -182,6 +244,22 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--data-dir", type=Path, default=None)
     prc = sub.add_parser("receipt", parents=[parent])
     prc.add_argument("--issue", default="2")
+    pv = sub.add_parser("receipt-v2-verify", parents=[parent])
+    pv.add_argument("jsonl", type=Path)
+    pmr = sub.add_parser("meta-rank", parents=[parent])
+    pmr.add_argument("--problem", type=Path, default=None, help="problem config JSON; seeds --state when absent")
+    pmr.add_argument("--state", type=Path, default=None)
+    pmr.add_argument("--budget-usd", type=float, default=60.0)
+    pmr.add_argument("--target", default="all", help="platform name or 'all'")
+    pmr.add_argument("--draws", type=int, default=2000)
+    pmr.add_argument("--seed", type=int, default=0)
+    pmr.add_argument("--json", action="store_true")
+    pmi = sub.add_parser("meta-ingest", parents=[parent])
+    pmi.add_argument("jsonl", type=Path)
+    pmi.add_argument("--state", type=Path, default=None)
+    pma = sub.add_parser("meta-audit", parents=[parent])
+    pma.add_argument("--state", type=Path, default=None)
+    pma.add_argument("--trials", type=int, default=10000)
     args = p.parse_args(argv)
     run_dir = args.run_dir
     if args.cmd == "seed":
@@ -203,4 +281,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd_lock_splits(data_dir)
     elif args.cmd == "receipt":
         cmd_receipt(issue=args.issue)
+    elif args.cmd == "receipt-v2-verify":
+        return cmd_receipt_v2_verify(args.jsonl)
+    elif args.cmd in ("meta-rank", "meta-ingest", "meta-audit"):
+        return cmd_meta(args, run_dir / "meta_allocator_state.json")
     return 0
