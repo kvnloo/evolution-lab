@@ -1,0 +1,12 @@
+{"id": 1, "kind": "image", "prompt": "A red fox curled up asleep in fresh snow at dawn, soft golden light, shallow depth of field, photograph", "seed": 1}
+{"id": 2, "kind": "image", "prompt": "A neon-lit rainy Tokyo alley at night with a lone figure holding a transparent umbrella, cinematic", "seed": 2}
+{"id": 3, "kind": "image", "prompt": "A ceramic teapot and two cups on a wooden table beside a window, morning sunlight, still life", "seed": 3}
+{"id": 4, "kind": "image", "prompt": "An astronaut tending a small vegetable garden inside a glass dome on Mars, detailed illustration", "seed": 4}
+{"id": 5, "kind": "image", "prompt": "A storefront sign that reads 'OPEN LATE' in glowing red letters on a brick wall at dusk", "seed": 5}
+{"id": 6, "kind": "image", "prompt": "Portrait of an elderly fisherman with a weathered face and white beard, overcast harbor background, 85mm photograph", "seed": 6}
+{"id": 7, "kind": "image", "prompt": "A modern minimalist living room with a green velvet sofa, large plants, and a round rug, architectural photography", "seed": 7}
+{"id": 8, "kind": "image", "prompt": "A watercolor painting of a lighthouse on a cliff during a storm, waves crashing, dramatic sky", "seed": 8}
+{"id": 1, "kind": "video", "frames": 25, "prompt": "A golden retriever runs across a sunny meadow, grass swaying, camera tracking alongside", "seed": 1}
+{"id": 2, "kind": "video", "frames": 25, "prompt": "Ocean waves roll onto a sandy beach at sunset, foam receding, gentle camera pan", "seed": 2}
+{"id": 3, "kind": "video", "frames": 25, "prompt": "A chef flips vegetables in a wok over a flame in a busy kitchen, steam rising", "seed": 3}
+{"id": 4, "kind": "video", "frames": 25, "prompt": "A city street at night in the rain, cars passing with headlights reflecting on wet asphalt", "seed": 4}

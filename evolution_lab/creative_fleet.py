@@ -29,6 +29,7 @@ L4_ZONES = ("us-east1-b", "us-east1-c", "us-east1-d", "us-west4-a", "us-west4-c"
 assert not any(z.startswith("us-central1") for z in L4_ZONES)
 MACHINE = "g2-standard-8"
 ACCEL = "type=nvidia-l4,count=1"
+ONDEMAND_USD_HR = 0.95        # g2-standard-8 + L4 on-demand (C4 measured basis)
 SPOT_USD_HR = 0.39            # estimate (g2-standard-8 + L4 spot); billing lands after invoice
 DISK_USD_GB_MO = 0.10         # pd-balanced
 DEFAULT_CAP_USD = 0.50
@@ -44,15 +45,21 @@ class VMPlan:
     zones: tuple[str, ...]
     ckpt_uri: str
     fuse_min: int
+    image: tuple[str, str] = CANARY_IMAGE
+    disk_gb: int = CANARY_DISK_GB
+    on_demand: bool = False
 
 
-def make_plan(tag: str, fuse_min: int = CANARY_FUSE_MIN) -> VMPlan:
+GPU_IMAGE = ("pytorch-2-9-cu129-ubuntu-2204-nvidia-580", "deeplearning-platform-release")  # image FAMILY, driver preinstalled
+
+
+def make_plan(tag: str, fuse_min: int = CANARY_FUSE_MIN, *, image=CANARY_IMAGE, disk_gb: int = CANARY_DISK_GB, on_demand: bool = False) -> VMPlan:
     assert tag and all(c.isalnum() or c == "-" for c in tag), tag
-    return VMPlan(NAME_PREFIX + tag, L4_ZONES, f"{BUCKET}/{tag}/", fuse_min)
+    return VMPlan(NAME_PREFIX + tag, L4_ZONES, f"{BUCKET}/{tag}/", fuse_min, image, disk_gb, on_demand)
 
 
 def worst_case_usd(p: VMPlan, n_launches: int = 1) -> float:
-    return n_launches * (SPOT_USD_HR * p.fuse_min / 60 + DISK_USD_GB_MO * CANARY_DISK_GB * p.fuse_min / (30 * 24 * 60))
+    return n_launches * ((ONDEMAND_USD_HR if p.on_demand else SPOT_USD_HR) * p.fuse_min / 60 + DISK_USD_GB_MO * p.disk_gb * p.fuse_min / (30 * 24 * 60))
 
 
 def spend_guard(p: VMPlan, n_launches: int, cap: float) -> float:
@@ -86,11 +93,11 @@ sleep 3600
 def build_create_cmd(p: VMPlan, zone: str, startup_path: str, *, canary: bool = True) -> list[str]:
     assert zone in L4_ZONES and not zone.startswith("us-central1"), zone
     assert p.name.startswith(NAME_PREFIX)
-    image, image_project = CANARY_IMAGE
+    image, image_project = p.image
     cmd = ["gcloud", "compute", "instances", "create", p.name, "--project", PROJECT, "--zone", zone,
-           "--machine-type", MACHINE, "--accelerator", ACCEL, "--provisioning-model=SPOT",
+           "--machine-type", MACHINE, "--accelerator", ACCEL, "--provisioning-model=STANDARD" if p.on_demand else "--provisioning-model=SPOT",
            "--instance-termination-action=DELETE", "--maintenance-policy=TERMINATE",
-           "--boot-disk-type=pd-balanced", f"--boot-disk-size={CANARY_DISK_GB}GB",
+           "--boot-disk-type=pd-balanced", f"--boot-disk-size={p.disk_gb}GB",
            f"--image-family={image}", f"--image-project={image_project}",
            f"--metadata-from-file=startup-script={startup_path}", f"--scopes={SCOPES}",
            f"--labels={LABELS}", f"--max-run-duration={p.fuse_min * 60}s"]
@@ -166,6 +173,25 @@ def launch_with_retry(p: VMPlan, startup_path: str, rounds: int = 6, pause_s: in
     return res
 
 
+GPU_STARTUP = """#!/bin/bash
+(sleep {fuse_s}; poweroff) &
+sleep infinity
+"""
+
+
+def launch_gpu(tag: str, fuse_min: int, disk_gb: int, cap: float, startup_dir: str, dry_run: bool = True, on_demand: bool = False) -> dict:
+    """One Spot L4 DLVM box for long runs. Fuse + spend guard apply; deletion is by `teardown`."""
+    p = make_plan(tag, fuse_min, image=GPU_IMAGE, disk_gb=disk_gb, on_demand=on_demand)
+    w = spend_guard(p, 1, cap)
+    if dry_run:
+        return {"dry_run": True, "worst_case_usd": round(w, 3), "cmd": shlex.join(build_create_cmd(p, p.zones[0], "<startup.sh>"))}
+    path = f"{startup_dir}/startup_{p.name}.sh"
+    with open(path, "w") as f:
+        f.write(GPU_STARTUP.format(fuse_s=fuse_min * 60))
+    res = launch_with_retry(p, path)
+    return {"name": p.name, "worst_case_usd": round(w, 3), "attempts": len(res), "result": res[-1] if res else None}
+
+
 def delete_ours(dry_run: bool = True) -> list[dict]:
     out = []
     for v in list_ours():
@@ -239,6 +265,14 @@ def main(argv=None):
     c.add_argument("--startup-dir", default="/tmp")
     c.add_argument("--tag", default=None, help="reuse a tag whose checkpoint already exists (skips the first phase)")
     c.add_argument("--yes", action="store_true")
+    g = sub.add_parser("gpu")
+    g.add_argument("--tag", required=True)
+    g.add_argument("--fuse-min", type=int, default=240)
+    g.add_argument("--disk-gb", type=int, default=200)
+    g.add_argument("--cap", type=float, default=2.0)
+    g.add_argument("--startup-dir", default="/tmp")
+    g.add_argument("--on-demand", action="store_true", help="STANDARD provisioning (~$0.95/h) after a Spot preemption")
+    g.add_argument("--yes", action="store_true")
     sub.add_parser("status")
     t = sub.add_parser("teardown")
     t.add_argument("--yes", action="store_true")
@@ -257,6 +291,8 @@ def main(argv=None):
         rec = run_canary(a.cap, a.startup_dir, a.tag)
         print(json.dumps(rec, indent=2))
         sys.exit(0 if rec["resumed_from_checkpoint"] and rec["verify_clean"]["clean"] else 1)
+    elif a.cmd == "gpu":
+        print(json.dumps(launch_gpu(a.tag, a.fuse_min, a.disk_gb, a.cap, a.startup_dir, dry_run=not a.yes, on_demand=a.on_demand), indent=2))
     elif a.cmd == "status":
         for v in list_ours():
             print(v["name"], v["zone"].rsplit("/", 1)[-1], v["status"])
