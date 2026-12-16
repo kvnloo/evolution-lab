@@ -63,9 +63,39 @@ def _gru_last_hidden(frames: np.ndarray, Wz, Uz, bz, Wr, Ur, br, Wh, Uh, bh) -> 
     return h
 
 
-def extract_features(genome: ExperimentGenome, episodes: list[Episode], rng: np.random.Generator, *, weights=None) -> tuple[np.ndarray, np.ndarray, dict]:
-    drop = genome.curriculum.strobe_drop
-    eps = [apply_strobe(ep, drop, rng) for ep in episodes]
+# Separate RNG stream for strobe masks, so model init is identical across
+# strobe arms for one seed (common random numbers).
+STROBE_STREAM = 0x57B0
+
+
+def _strobe_rng(genome: ExperimentGenome) -> np.random.Generator:
+    return np.random.default_rng([int(genome.training.seed), STROBE_STREAM])
+
+
+def _strobe(genome: ExperimentGenome, ep: Episode, rng: np.random.Generator) -> Episode:
+    cur = genome.curriculum
+    return apply_strobe(
+        ep,
+        cur.strobe_drop,
+        rng,
+        mode=cur.strobe_mode,
+        include_last=cur.strobe_include_last,
+        period=cur.strobe_period,
+    )
+
+
+def extract_features(
+    genome: ExperimentGenome,
+    episodes: list[Episode],
+    rng: np.random.Generator,
+    *,
+    weights=None,
+    strobe: bool = True,
+    strobe_rng: np.random.Generator | None = None,
+) -> tuple[np.ndarray, np.ndarray, dict]:
+    """Feature map. ``strobe=True`` occludes frames (training); False = glasses off."""
+    srng = rng if strobe_rng is None else strobe_rng
+    eps = [_strobe(genome, ep, srng) for ep in episodes] if strobe else list(episodes)
     y = np.stack([ep.labels[-1] for ep in eps])
     family = genome.architecture.family
     hidden = genome.architecture.hidden
@@ -163,7 +193,10 @@ def _local_plasticity_predict_fn(
 ):
     def predict(episodes: list[Episode]) -> np.ndarray:
         rng2 = np.random.default_rng(genome.training.seed + 999)
-        e2 = [apply_strobe(ep, genome.curriculum.strobe_drop, rng2) for ep in episodes]
+        if genome.curriculum.eval_strobe:
+            e2 = [_strobe(genome, ep, rng2) for ep in episodes]
+        else:
+            e2 = list(episodes)
         Xp = _pn_features(e2)
         Ht = _kc_codes(Xp, W_pn_kc, k_winners)
         raw = (Ht @ W).argmax(axis=1)
@@ -274,8 +307,8 @@ def _fit_local_plasticity(
     Only KC→MBON is plastic (local Hebbian / class-conditional LTD + local delta).
     Trains on **per-step** prefixes so closed-loop matches confirm accuracy.
     """
-    drop = genome.curriculum.strobe_drop
-    eps = [apply_strobe(ep, drop, rng) for ep in train]
+    srng = _strobe_rng(genome)
+    eps = [_strobe(genome, ep, srng) for ep in train]
     history = int(genome.architecture.history)
     step_eps, y = _local_plasticity_step_samples(eps, history=history)
     n_kc = max(32, int(genome.architecture.hidden))
@@ -329,7 +362,7 @@ def fit_student(
         def predict(eps: list[Episode]) -> np.ndarray:
             out = []
             for ep in eps:
-                ep2 = apply_strobe(ep, genome.curriculum.strobe_drop, rng)
+                ep2 = _strobe(genome, ep, rng) if genome.curriculum.eval_strobe else ep
                 cue_seen = bool(ep2.frames[:, 9].max() > 0.5)
                 y = teacher_action(ep2.frames[-1])
                 if cue_seen:
@@ -342,13 +375,15 @@ def fit_student(
     if genome.architecture.family == "local_plasticity":
         return _fit_local_plasticity(genome, train, rng, init_extras=init_extras)
 
-    X, y, extras = extract_features(genome, train, rng)
+    X, y, extras = extract_features(genome, train, rng, strobe_rng=_strobe_rng(genome))
     W = ridge_fit(X, y, N_ACTIONS, genome.training.l2)
     n_params = int(W.size) + sum(int(np.asarray(v).size) for k, v in extras.items() if k != "n_in" and k != "rule" and isinstance(v, np.ndarray))
 
     def predict(eps: list[Episode]) -> np.ndarray:
         rng2 = np.random.default_rng(genome.training.seed + 999)
-        Xt, _, _ = extract_features(genome, eps, rng2, weights=extras)
+        Xt, _, _ = extract_features(
+            genome, eps, rng2, weights=extras, strobe=genome.curriculum.eval_strobe
+        )
         probs = softmax_predict(Xt, W)
         return probs.argmax(axis=1)
 

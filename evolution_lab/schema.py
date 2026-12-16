@@ -58,6 +58,12 @@ class Curriculum:
     delayed_cue: bool = False
     strobe_drop: float = 0.0
     ood_split: str = "unseen_failure"
+    # Strobe is a training-time intervention ("glasses on"). Evaluation is
+    # glasses-off unless eval_strobe is set (diagnostic glasses-on).
+    strobe_mode: str = "iid"  # iid | periodic
+    strobe_include_last: bool = False
+    strobe_period: int = 4
+    eval_strobe: bool = False
 
 
 @dataclass
@@ -124,6 +130,10 @@ class ExperimentGenome:
             raise GenomeError("secret-bearing observations fail closed at L0")
         if not 0 <= self.curriculum.strobe_drop < 1:
             raise GenomeError("strobe_drop must be in [0, 1)")
+        if self.curriculum.strobe_mode not in {"iid", "periodic"}:
+            raise GenomeError(f"unknown strobe_mode {self.curriculum.strobe_mode}")
+        if self.curriculum.strobe_period < 2:
+            raise GenomeError("strobe_period must be >= 2")
         if self.architecture.hidden < 1 or self.architecture.history < 1:
             raise GenomeError("hidden and history must be positive")
         if self.architecture.family == "rule" and self.backend not in {"local_numpy", "external_eval"}:

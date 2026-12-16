@@ -241,13 +241,44 @@ def build_task(
     )
 
 
-def apply_strobe(episode: Episode, drop: float, rng: np.random.Generator) -> Episode:
+STROBE_MODES = ("iid", "periodic")
+
+
+def apply_strobe(
+    episode: Episode,
+    drop: float,
+    rng: np.random.Generator,
+    *,
+    mode: str = "iid",
+    include_last: bool = False,
+    period: int = 4,
+) -> Episode:
+    """Zero (occlude) frames of one episode.
+
+    ``iid``: each frame is dropped independently with probability ``drop``.
+    ``periodic``: duty-cycle shutter, like strobe glasses. Each ``period`` frames
+    have ``round(period * drop)`` closed frames in one block, at a random phase.
+    ``include_last=False`` (legacy) never occludes frame ``T-1``, so a
+    last-frame readout can ignore the strobe. ``include_last=True`` can occlude it.
+    """
+    if mode not in STROBE_MODES:
+        raise ValueError(f"unknown strobe mode {mode!r}; expected one of {STROBE_MODES}")
     if drop <= 0:
         return episode
     frames = episode.frames.copy()
-    for t in range(frames.shape[0] - 1):
-        if rng.random() < drop:
-            frames[t] = 0.0
+    T = frames.shape[0]
+    last = T if include_last else T - 1
+    if mode == "iid":
+        for t in range(last):
+            if rng.random() < drop:
+                frames[t] = 0.0
+    else:
+        period = max(2, int(period))
+        closed = min(period - 1, max(1, int(round(period * drop))))
+        phase = int(rng.integers(0, period))
+        for t in range(last):
+            if (t + phase) % period >= period - closed:
+                frames[t] = 0.0
     return Episode(frames, episode.labels, episode.env, episode.secret)
 
 
