@@ -15,13 +15,13 @@ from typing import Any
 import numpy as np
 
 LANES: list[dict[str, Any]] = [
-    {"id": 0, "slug": "formal_proof_rl",       "graph_prefix": "lane-a-formal-proof-rl",   "needs_human_gate": False, "needs_live": False, "is_oss": False, "slm_only_ok": True,  "oracle_type": "exact_ms",    "min_wall_min": 20},
-    {"id": 1, "slug": "gpu_tpu_kernel_octave", "graph_prefix": "lane-d-kernel-octave",     "needs_human_gate": False, "needs_live": False, "is_oss": False, "slm_only_ok": True,  "oracle_type": "sim_sec",     "min_wall_min": 10},
-    {"id": 2, "slug": "quant_qat_codesign",    "graph_prefix": "lane-c-quant-qat",         "needs_human_gate": False, "needs_live": False, "is_oss": False, "slm_only_ok": True,  "oracle_type": "sim_sec",     "min_wall_min": 20},
+    {"id": 0, "slug": "formal_proof_rl",       "graph_prefix": "lane-a-formal-proof-rl",   "needs_human_gate": False, "needs_live": False, "is_oss": False, "slm_only_ok": False, "oracle_type": "exact_ms",    "min_wall_min": 60},
+    {"id": 1, "slug": "gpu_tpu_kernel_octave", "graph_prefix": "lane-d-kernel-octave",     "needs_human_gate": False, "needs_live": False, "is_oss": False, "slm_only_ok": False, "oracle_type": "sim_sec",     "min_wall_min": 15},
+    {"id": 2, "slug": "quant_qat_codesign",    "graph_prefix": "lane-c-quant-qat",         "needs_human_gate": False, "needs_live": False, "is_oss": False, "slm_only_ok": False, "oracle_type": "sim_sec",     "min_wall_min": 45},
     {"id": 3, "slug": "embed_cua_safety",      "graph_prefix": "lane-be-embed-cua-safety", "needs_human_gate": False, "needs_live": True,  "is_oss": False, "slm_only_ok": False, "oracle_type": "live_e2e",    "min_wall_min": 20},
-    {"id": 4, "slug": "bleeding_edge_oss",     "graph_prefix": "lane-oss-bleeding-edge",   "needs_human_gate": True,  "needs_live": True,  "is_oss": True,  "slm_only_ok": False, "oracle_type": "live_e2e",    "min_wall_min": 10},
-    {"id": 5, "slug": "visual_dream_loop",     "graph_prefix": "lane-vis-dream-loop",      "needs_human_gate": True,  "needs_live": True,  "is_oss": False, "slm_only_ok": False, "oracle_type": "live_visual", "min_wall_min": 10},
-    {"id": 6, "slug": "fleet_meta_control",    "graph_prefix": "lane-meta-fleet-control",  "needs_human_gate": True,  "needs_live": True,  "is_oss": False, "slm_only_ok": False, "oracle_type": "live_e2e",    "min_wall_min": 10},
+    {"id": 4, "slug": "bleeding_edge_oss",     "graph_prefix": "lane-oss-bleeding-edge",   "needs_human_gate": True,  "needs_live": True,  "is_oss": True,  "slm_only_ok": False, "oracle_type": "live_e2e",    "min_wall_min": 20},
+    {"id": 5, "slug": "visual_dream_loop",     "graph_prefix": "lane-vis-dream-loop",      "needs_human_gate": True,  "needs_live": True,  "is_oss": False, "slm_only_ok": False, "oracle_type": "live_visual", "min_wall_min": 20},
+    {"id": 6, "slug": "fleet_meta_control",    "graph_prefix": "lane-meta-fleet-control",  "needs_human_gate": True,  "needs_live": True,  "is_oss": False, "slm_only_ok": False, "oracle_type": "live_e2e",    "min_wall_min": 45},
 ]
 
 GENE_SPEC: list[tuple[str, list[Any]]] = [
@@ -70,11 +70,22 @@ def build_gamma_legal_mask(
         # Law 3: Explicit A-phase success criteria mandatory across all lanes
         mask[l_idx, 9, 0] = False
 
-        # Law 4: External OSS bans unbounded LOC and K>=8 fan-out spam
+        # Law 4: External OSS enforces <=50 LOC surgical scope, K<=2, full tests (fid=1.0), and no swarm spam
         if lane["is_oss"]:
             mask[l_idx, 9, 1] = False
+            mask[l_idx, 9, 2] = False
+            mask[l_idx, 2, 2] = False
             mask[l_idx, 2, 3] = False
             mask[l_idx, 2, 4] = False
+            for t_ban in (2, 3, 4):
+                mask[l_idx, 0, t_ban] = False
+            mask[l_idx, 3, :3] = False
+
+        # Law 4b: Fleet meta-control watchdog must audit 100% of zones (fid=1.0) with surgical <=50 LOC blast radius
+        if l_idx == 6:
+            mask[l_idx, 3, :3] = False
+            mask[l_idx, 9, 1] = False
+            mask[l_idx, 9, 2] = False
 
         # Law 5: High-taste / external / meta lanes cannot run SLM-only without frontier critic
         if not lane["slm_only_ok"]:
@@ -98,10 +109,10 @@ GAMMA_LEGAL_MASK = build_gamma_legal_mask()
 
 BASELINE_SEED_GENOME = np.array(
     [
-        [1, 3, 3, 1, 1, 4, 1, 2, 2, 1],
-        [4, 3, 2, 1, 1, 0, 0, 1, 1, 2],
-        [3, 3, 2, 0, 2, 2, 1, 2, 2, 2],
-        [0, 4, 2, 2, 1, 1, 1, 2, 1, 2],
+        [1, 3, 3, 1, 1, 4, 1, 3, 2, 2],
+        [4, 3, 2, 1, 2, 0, 0, 1, 1, 2],
+        [3, 3, 2, 1, 2, 2, 1, 2, 2, 2],
+        [0, 4, 2, 2, 2, 1, 0, 2, 1, 2],
         [5, 4, 1, 3, 2, 0, 0, 1, 1, 3],
         [0, 4, 2, 2, 1, 3, 0, 1, 3, 2],
         [0, 4, 2, 3, 2, 1, 0, 2, 1, 3],
@@ -242,12 +253,14 @@ def decode_lane_gene_to_hotl(
         last_ver = "d_live_readback_gate"
 
     nodes.append(_node("d_receipt_store", "stateStore", caps=["store", "execute"]))
-    edges.append(_edge("e-ver-receipt", "artifact", last_ver, "d_receipt_store", sh))
-    edges.append(_edge("e-obs-craid", "observation", "d_receipt_store", "r_research_triage", sh))
-
     if lane["needs_human_gate"]:
+        # Council Seat 1 P0 fix: wire humanGate strictly IN SERIES on the critical path before receipt/termination!
         nodes.append(_node("d_human_approval_gate", "humanGate", caps=["approve"]))
         edges.append(_edge("e-ver-human", "control", last_ver, "d_human_approval_gate", sh))
+        edges.append(_edge("e-human-receipt", "artifact", "d_human_approval_gate", "d_receipt_store", sh))
+    else:
+        edges.append(_edge("e-ver-receipt", "artifact", last_ver, "d_receipt_store", sh))
+    edges.append(_edge("e-obs-craid", "observation", "d_receipt_store", "r_research_triage", sh))
 
     gene_str = ",".join(str(int(x)) for x in gene)
     gene_compact = "".join(str(int(x)) for x in gene)
@@ -271,7 +284,7 @@ def decode_lane_gene_to_hotl(
         },
         "constraints": {
             "budgets": {"tokens": token_budget, "children": k_val},
-            "termination": {"on": "verifier.succeeded"},
+            "termination": {"on": "humanGate.approved" if lane["needs_human_gate"] else "verifier.succeeded"},
         },
         "provenance": {
             "source": f"{provenance_tag}|lane={lane_idx}|gene={gene_str}",

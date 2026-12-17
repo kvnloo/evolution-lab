@@ -38,6 +38,17 @@ class TestAodlTpuKernel(unittest.TestCase):
         bad_oss[4, 2] = 3
         self.assertTrue(check_gamma_legal(bad_oss))
 
+    def test_human_gate_wired_in_series_on_critical_path(self) -> None:
+        for l_idx in (4, 5, 6):
+            doc = decode_lane_gene_to_hotl(l_idx, BASELINE_SEED_GENOME[l_idx])
+            self.assertEqual(doc["constraints"]["termination"]["on"], "humanGate.approved")
+            edges = doc["intentGraph"]["edges"]
+            to_receipt = [e["from"] for e in edges if e["to"] == "d_receipt_store"]
+            self.assertEqual(to_receipt, ["d_human_approval_gate"])
+        for l_idx in (0, 1, 2, 3):
+            doc = decode_lane_gene_to_hotl(l_idx, BASELINE_SEED_GENOME[l_idx])
+            self.assertEqual(doc["constraints"]["termination"]["on"], "verifier.succeeded")
+
     def test_bijective_codec_round_trip_all_lanes_and_random(self) -> None:
         for l_idx in range(NUM_LANES):
             doc = decode_lane_gene_to_hotl(l_idx, BASELINE_SEED_GENOME[l_idx])
